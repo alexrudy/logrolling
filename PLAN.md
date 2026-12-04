@@ -181,6 +181,7 @@ logrolling list
 logrolling attach [SERVICE] [-f FILTER] [--format full|compact|pretty|json]
                   [--socket PATH] [--replay 10s] [--no-follow] [--reconnect]
                   [--span-events none|all|KINDS] [--color auto|always|never]
+logrolling tui [SERVICE] [-f FILTER] [--socket PATH] [--replay 10s]
 logrolling sidecar --name NAME [--input auto|json|text] -- COMMAND [ARGS...]
 ```
 
@@ -192,6 +193,36 @@ logrolling sidecar --name NAME [--input auto|json|text] -- COMMAND [ARGS...]
 - `--reconnect` waits for the service to come back after a restart.
 - Control characters in log content are escaped before reaching the terminal.
 - A closed pipe (`| head`) exits quietly.
+
+### 3.1 Interactive viewer
+
+`attach` fixes its filter when it connects. `logrolling tui` is for exploring: the
+filter can be changed while watching. `attach` stays as it is, for pipes and scripts.
+
+**Filtering moves to the client.** The TUI asks the service for everything captured
+and filters locally, with the same `logrolling_core::filter` as the server. So a new
+filter applies at once to records already on screen, and can reveal ones the old filter
+hid. Changing the filter in the server could not bring those back once they had left
+the 10s window, and needs no protocol change this way.
+
+The costs are that the service serializes every captured record while a TUI is
+attached, and that a busy service is more likely to outpace it. Missed records are
+marked in place.
+
+- The TUI keeps its own scrollback, bounded by size (default 64 MiB), oldest dropped
+  first. It can therefore hold more than 10s for as long as it runs; the service
+  still keeps only 10s.
+- Filter editing: the view updates when the new filter is accepted. An invalid filter
+  shows the parse error and leaves the previous one in effect.
+- Switch format (`full`, `compact`, `pretty`, `json`) and span record kinds at any time.
+- Scroll back, pause and resume following. Pausing never stalls the connection.
+- A status line shows the service, connection state, filter, counts of shown, hidden
+  and missed records, and the capture warning.
+- `-f` and `RUST_LOG` only set the starting filter.
+- Log content is escaped as in `attach`, and the terminal is restored on exit or panic.
+
+The capture filter is still the limit: the TUI cannot show what the service did not
+keep.
 
 ## 4. Sidecar
 
@@ -229,24 +260,26 @@ Each milestone ends with passing tests, `clippy` and `fmt`.
    *Done when:* the end-to-end path works against the example service.
 5. **Filtering.** Parser, matcher, differential tests, capture-level warning.
    *Done when:* the differential tests agree with `EnvFilter`.
-6. **Hardening.** Benchmarks (`on_event` overhead with and without clients, and with
-   span lifecycle records on and off), slow and misbehaving clients, stale sockets,
-   reconnect.
-7. **Sidecar.** Child process handling and parsers.
+6. **Interactive viewer.** `logrolling tui` as in section 3.1.
+   *Done when:* tests show that changing the filter re-filters records already
+   received, and the viewer works against the example service.
+7. **Hardening.** Benchmarks (`on_event` overhead with and without clients, and with
+   span lifecycle records on and off; throughput to an unfiltered client), slow and
+   misbehaving clients, stale sockets, reconnect (in `attach` and the TUI).
+8. **Sidecar.** Child process handling and parsers.
    *Done when:* a service using only `fmt().json()` can be attached to.
 
 Milestones 1–5 give a usable tool.
 
 Main dependencies: `tracing`, `tracing-subscriber`, `tokio`, `serde`, `serde_json`,
-`clap`, `thiserror`, and a terminal color crate.
+`clap`, `thiserror`, and `ratatui` for the TUI.
 
 ## 6. Out of scope for now
 
-- More than 10s of history, or anything persisted to disk.
+- Services keeping more than 10s of history, or anything persisted to disk.
 - TCP, authentication, TLS, remote access.
 - Non-Rust integrations and OpenTelemetry.
 - Changing the service's capture level from the CLI.
-- A TUI.
 - Windows.
 
 Records still in the buffer are lost if an in-process service dies. The sidecar keeps
@@ -261,5 +294,6 @@ grace period lets attached clients drain).
 | Span new/enter/exit/close | Configurable, off by default; timings when captured |
 | Sidecar input | Runs the service as a child process |
 | Transport | Unix domain sockets only; no TCP |
+| Interactive filtering | A TUI which filters on the client |
 | Publishing | Private; not published to crates.io |
 | Socket access | Any local user by default; no ownership or permission checks |
