@@ -8,6 +8,9 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+clap = { version = "4", features = ["derive"] }
+humantime = "2"
+logrolling = { path = "crates/logrolling" }
 log = "0.4"
 logrolling-core = { path = "crates/logrolling-core" }
 serde = { version = "1", features = ["derive", "rc"] }

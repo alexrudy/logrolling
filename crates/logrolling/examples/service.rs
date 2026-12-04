@@ -2,10 +2,8 @@
 //!
 //! ```sh
 //! LOGROLLING_DIR=/tmp/lr LOGROLLING_SPAN_EVENTS=close cargo run --example service
-//! # In another terminal, then type the request followed by enter.
-//! # This needs a netcat with `-U`, such as /usr/bin/nc on macOS.
-//! nc -U /tmp/lr/example-<pid>.sock
-//! {"version":1,"replay":{"secs":10,"nanos":0}}
+//! # In another terminal:
+//! LOGROLLING_DIR=/tmp/lr cargo run --bin logrolling -- attach example
 //! ```
 
 use std::thread;
