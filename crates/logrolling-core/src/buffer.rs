@@ -245,6 +245,10 @@ fn estimated_size(record: &Record) -> usize {
             .map(|(name, value)| {
                 let heap = match value {
                     FieldValue::Str(s) | FieldValue::Debug(s) => s.len(),
+                    FieldValue::Error { message, sources } => {
+                        let sources = sources.iter().map(|s| size_of::<String>() + s.len());
+                        message.len() + sources.sum::<usize>()
+                    }
                     _ => 0,
                 };
                 size_of::<(String, FieldValue)>() + name.len() + heap

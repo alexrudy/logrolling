@@ -89,19 +89,27 @@ impl Formatter {
 
     /// `message a=1 b="two"`
     fn fields(&self, fields: &Fields) -> String {
+        let field = |name: &str, value: &str| {
+            format!(
+                "{}{}{}",
+                self.paint(ITALIC, name),
+                self.paint(DIM, "="),
+                escape(value)
+            )
+        };
         let parts: Vec<_> = fields
             .iter()
             .map(|(name, value)| {
-                if name == "message" {
+                let mut part = if name == "message" {
                     escape(&plain(value)).into_owned()
                 } else {
-                    format!(
-                        "{}{}{}",
-                        self.paint(ITALIC, name),
-                        self.paint(DIM, "="),
-                        escape(&quoted(value))
-                    )
+                    field(name, &quoted(value))
+                };
+                if let Some(sources) = sources(value) {
+                    part.push(' ');
+                    part.push_str(&field(&format!("{name}.sources"), &sources));
                 }
+                part
             })
             .collect();
         parts.join(" ")
@@ -109,14 +117,21 @@ impl Formatter {
 
     /// `message, a: 1, b: "two"`
     fn pretty_fields(&self, fields: &Fields) -> String {
+        let field =
+            |name: &str, value: &str| format!("{}: {}", self.paint(BOLD, name), escape(value));
         let parts: Vec<_> = fields
             .iter()
             .map(|(name, value)| {
-                if name == "message" {
+                let mut part = if name == "message" {
                     escape(&plain(value)).into_owned()
                 } else {
-                    format!("{}: {}", self.paint(BOLD, name), escape(&quoted(value)))
+                    field(name, &quoted(value))
+                };
+                if let Some(sources) = sources(value) {
+                    part.push_str(", ");
+                    part.push_str(&field(&format!("{name}.sources"), &sources));
                 }
+                part
             })
             .collect();
         parts.join(", ")
@@ -273,6 +288,17 @@ fn plain(value: &FieldValue) -> String {
         FieldValue::U128(v) => v.to_string(),
         FieldValue::F64(v) => format!("{v:?}"),
         FieldValue::Str(v) | FieldValue::Debug(v) => v.clone(),
+        FieldValue::Error { message, .. } => message.clone(),
+    }
+}
+
+/// `[cause, root cause]` for an error which has sources.
+fn sources(value: &FieldValue) -> Option<String> {
+    match value {
+        FieldValue::Error { sources, .. } if !sources.is_empty() => {
+            Some(format!("[{}]", sources.join(", ")))
+        }
+        _ => None,
     }
 }
 
@@ -295,14 +321,21 @@ fn json_value(value: &FieldValue) -> Value {
         FieldValue::F64(v) if v.is_finite() => (*v).into(),
         FieldValue::F64(v) => v.to_string().into(),
         FieldValue::Str(v) | FieldValue::Debug(v) => v.clone().into(),
+        FieldValue::Error { message, .. } => message.clone().into(),
     }
 }
 
 fn json_fields(fields: &Fields) -> Map<String, Value> {
-    fields
-        .iter()
-        .map(|(name, value)| (name.to_owned(), json_value(value)))
-        .collect()
+    let mut object = Map::new();
+    for (name, value) in fields.iter() {
+        object.insert(name.to_owned(), json_value(value));
+        if let FieldValue::Error { sources, .. } = value
+            && !sources.is_empty()
+        {
+            object.insert(format!("{name}.sources"), sources.clone().into());
+        }
+    }
+    object
 }
 
 /// One object per line, laid out like `fmt().json()`.
@@ -376,7 +409,37 @@ mod tests {
         }
     }
 
+    #[derive(Debug)]
+    struct Failure(&'static str, Option<Box<Failure>>);
+
+    impl std::fmt::Display for Failure {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(self.0)
+        }
+    }
+
+    impl std::error::Error for Failure {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            self.1.as_deref().map(|e| e as _)
+        }
+    }
+
+    fn errors() {
+        let root = Failure("disk full", None);
+        let chain = Failure(
+            "save failed",
+            Some(Box::new(Failure("write failed", Some(Box::new(root))))),
+        );
+        let error: &(dyn std::error::Error + 'static) = &chain;
+        tracing::error!(error, attempt = 2, "with sources");
+        let alone: &(dyn std::error::Error + 'static) = &Failure("timeout", None);
+        tracing::error!(error = alone, "no sources");
+        let _span = tracing::info_span!("failing", cause = error).entered();
+        tracing::info!("in a span");
+    }
+
     fn workload() {
+        errors();
         tracing::info!("no spans");
         tracing::warn!(
             count = 3,
@@ -481,7 +544,26 @@ mod tests {
         for record in &records {
             json(record, &mut ours);
         }
-        assert_eq!(parse(&ours), parse(&expected));
+        let mut ours = parse(&ours);
+        // `fmt` leaves error sources out of its JSON. We keep them.
+        let chain = Value::from(vec!["write failed", "disk full"]);
+        assert_eq!(ours[0]["fields"]["error.sources"], chain);
+        assert_eq!(ours[2]["span"]["cause.sources"], chain);
+        for value in &mut ours {
+            strip_sources(value);
+        }
+        assert_eq!(ours, parse(&expected));
+    }
+
+    fn strip_sources(value: &mut Value) {
+        match value {
+            Value::Object(object) => {
+                object.retain(|name, _| !name.ends_with(".sources"));
+                object.values_mut().for_each(strip_sources);
+            }
+            Value::Array(values) => values.iter_mut().for_each(strip_sources),
+            _ => {}
+        }
     }
 
     fn record(kind: RecordKind, message: &str) -> Record {

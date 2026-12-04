@@ -284,3 +284,29 @@ fn debug_impls_may_log_or_fail() {
         Some(&FieldValue::Debug("<formatting error>".into()))
     );
 }
+
+#[test]
+fn self_referencing_error_sources_are_bounded() {
+    #[derive(Debug)]
+    struct Cycle;
+    impl std::fmt::Display for Cycle {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("again")
+        }
+    }
+    impl std::error::Error for Cycle {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&Cycle)
+        }
+    }
+
+    let capture = Capture::new(|b| b);
+    let records = capture.run(|| {
+        let error: &(dyn std::error::Error + 'static) = &Cycle;
+        tracing::error!(error, "loop");
+    });
+    let Some(FieldValue::Error { sources, .. }) = records[0].fields.get("error") else {
+        panic!("not an error: {records:?}");
+    };
+    assert_eq!(sources.len(), 64);
+}

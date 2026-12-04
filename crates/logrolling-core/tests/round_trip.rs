@@ -48,6 +48,20 @@ fn every_value() -> Fields {
         ("inf", FieldValue::F64(f64::INFINITY)),
         ("neg_inf", FieldValue::F64(f64::NEG_INFINITY)),
         ("str", FieldValue::Str("inf".into())),
+        (
+            "error",
+            FieldValue::Error {
+                message: "outer".into(),
+                sources: vec!["inner".into()],
+            },
+        ),
+        (
+            "plain_error",
+            FieldValue::Error {
+                message: "alone".into(),
+                sources: Vec::new(),
+            },
+        ),
     ]
     .into_iter()
     .collect()

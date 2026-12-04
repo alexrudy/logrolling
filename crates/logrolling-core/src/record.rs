@@ -30,6 +30,12 @@ pub enum FieldValue {
     Str(String),
     /// Pre-rendered `Debug` or `Display` output, which formatters do not quote.
     Debug(String),
+    /// An error value, with the `Display` output of it and of each of its sources.
+    Error {
+        message: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sources: Vec<String>,
+    },
 }
 
 /// Fields in the order they were recorded.

@@ -1,4 +1,6 @@
+use std::error::Error;
 use std::fmt::{self, Write as _};
+use std::iter::successors;
 use std::sync::Arc;
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant, SystemTime};
@@ -12,6 +14,8 @@ use tracing::{Event, Metadata, Subscriber};
 use tracing_log::NormalizeEvent;
 use tracing_subscriber::layer::{Context, Layer};
 use tracing_subscriber::registry::{LookupSpan, SpanRef};
+
+const MAX_ERROR_SOURCES: usize = 64;
 
 /// Copies events and spans into a ring buffer. Made by [`Builder::build`].
 ///
@@ -258,6 +262,15 @@ fn level(level: &tracing::Level) -> Level {
     }
 }
 
+/// `format!` would panic the service if its formatting impl returned an error.
+fn render(args: fmt::Arguments<'_>) -> String {
+    let mut text = String::new();
+    if text.write_fmt(args).is_err() {
+        text.push_str("<formatting error>");
+    }
+    text
+}
+
 struct Visitor<'a>(&'a mut Fields);
 
 impl Visitor<'_> {
@@ -297,12 +310,17 @@ impl Visit for Visitor<'_> {
         self.insert(field, FieldValue::Str(value.to_owned()));
     }
 
+    fn record_error(&mut self, field: &Field, value: &(dyn Error + 'static)) {
+        let message = render(format_args!("{value}"));
+        let sources = successors(value.source(), |error| (*error).source())
+            // An error which is its own source must not hang the service.
+            .take(MAX_ERROR_SOURCES)
+            .map(|error| render(format_args!("{error}")))
+            .collect();
+        self.insert(field, FieldValue::Error { message, sources });
+    }
+
     fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
-        let mut text = String::new();
-        // `format!` would panic the service if its `Debug` impl returned an error.
-        if write!(text, "{value:?}").is_err() {
-            text.push_str("<formatting error>");
-        }
-        self.insert(field, FieldValue::Debug(text));
+        self.insert(field, FieldValue::Debug(render(format_args!("{value:?}"))));
     }
 }
