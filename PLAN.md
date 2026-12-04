@@ -117,14 +117,17 @@ target[span{field=value}]=level, ...
 ```
 
 - Supported: bare level, target prefix, span name, field presence, field value, `off`.
-- The most specific matching directive wins, as in `EnvFilter`.
-- Field values match by equality at first; regex matching can follow.
-- Span directives are evaluated against the record's span stack.
-- Span lifecycle records are filtered by their span's level and target.
+- As in `EnvFilter`, the most specific target directive wins, while for directives
+  matching spans any one which allows the record is enough.
+- Non-numeric field values are regexes, using the same `matchers` crate as
+  `EnvFilter`.
+- Span directives are evaluated against the record's span stack. Records carry the
+  names of declared but unrecorded fields so that presence can be matched.
+- Span lifecycle records are matched like events inside their span.
 
 Behaviour is checked with differential tests: the same events and directives go
-through real `EnvFilter` and through our matcher, and the results must agree. Any
-deliberate differences get documented.
+through real `EnvFilter` and through our matcher, and the results must agree. The
+deliberate differences are documented in `logrolling_core::filter`.
 
 Filtering runs **in the server**, per client, so unwanted records are never
 serialized.

@@ -184,6 +184,31 @@ fn span_events_are_narrowed_per_client() {
 }
 
 #[test]
+fn filters_replayed_and_live_records_per_client() {
+    let (server, buffer, _dir) = start(usize::MAX);
+    let push = |target: &str| {
+        let mut record = record(target);
+        record.target = target.into();
+        buffer.push(record);
+    };
+    push("noisy");
+    push("app");
+    let mut client = Client::attach(
+        &server,
+        &Hello {
+            filter: Some("app=info".into()),
+            ..hello()
+        },
+    );
+    client.welcome();
+    assert!(matches!(client.next(), Some(ServerMessage::Record(r)) if r.seq == 1));
+    assert_eq!(client.next(), Some(ServerMessage::ReplayComplete));
+    push("noisy");
+    push("app");
+    assert!(matches!(client.next(), Some(ServerMessage::Record(r)) if r.seq == 3));
+}
+
+#[test]
 fn rejects_bad_requests() {
     let (server, _buffer, _dir) = start(usize::MAX);
 
@@ -198,7 +223,7 @@ fn rejects_bad_requests() {
     );
 
     let filter = Hello {
-        filter: Some("debug".into()),
+        filter: Some("app=loud".into()),
         ..hello()
     };
     assert!(Client::attach(&server, &filter).error().contains("filter"));

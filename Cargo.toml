@@ -13,6 +13,7 @@ humantime = "2"
 logrolling = { path = "crates/logrolling" }
 log = "0.4"
 logrolling-core = { path = "crates/logrolling-core" }
+matchers = "0.2"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 tempfile = "3"

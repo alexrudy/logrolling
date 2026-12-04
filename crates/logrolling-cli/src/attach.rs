@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::ValueEnum;
+use logrolling_core::filter::Filter;
 use logrolling_core::protocol::{Hello, PROTOCOL_VERSION, ServerMessage, Welcome, decode, encode};
 use logrolling_core::{SpanEvents, paths};
 
@@ -24,6 +25,11 @@ pub struct Args {
     /// How the records are shown.
     #[arg(long, value_enum, default_value_t)]
     format: Format,
+    /// Which records to show, as `EnvFilter` directives such as
+    /// `info,app::db=trace` or `[request{id=7}]=debug`. Defaults to `RUST_LOG`, and
+    /// then to everything the service captures.
+    #[arg(short, long)]
+    filter: Option<String>,
     /// How far back to replay, up to what the service keeps.
     #[arg(long, default_value = "10s", value_parser = humantime::parse_duration)]
     replay: Duration,
@@ -46,7 +52,31 @@ enum Color {
     Never,
 }
 
+/// The filter to use, from the arguments or else the environment.
+fn view_filter(argument: Option<String>) -> Result<(Option<String>, Filter), Error> {
+    let (text, source) = match argument {
+        Some(text) => (Some(text), "--filter"),
+        None => (
+            std::env::var("RUST_LOG").ok().filter(|v| !v.is_empty()),
+            "RUST_LOG",
+        ),
+    };
+    // Checked here so mistakes are reported before connecting.
+    let filter = text
+        .as_deref()
+        .unwrap_or_default()
+        .parse()
+        .map_err(|e| Error::Message(format!("{source}: {e}")))?;
+    if source == "RUST_LOG"
+        && let Some(text) = &text
+    {
+        eprintln!("logrolling: filtering by RUST_LOG={}", escape(text));
+    }
+    Ok((text, filter))
+}
+
 pub fn run(args: Args) -> Result<(), Error> {
+    let (filter_text, filter) = view_filter(args.filter)?;
     let path = match &args.socket {
         Some(path) => path.clone(),
         None => {
@@ -69,7 +99,7 @@ pub fn run(args: Args) -> Result<(), Error> {
     let mut stream = UnixStream::connect(&path).map_err(connection)?;
     let hello = Hello {
         version: PROTOCOL_VERSION,
-        filter: None,
+        filter: filter_text,
         span_events: args.span_events,
         replay: args.replay,
     };
@@ -93,7 +123,7 @@ pub fn run(args: Args) -> Result<(), Error> {
             .map_err(|e| Error::Message(format!("invalid message from service: {e}")))?;
         match message {
             ServerMessage::Welcome(welcome) => {
-                describe(&welcome, args.span_events)?;
+                describe(&welcome, &filter, args.span_events)?;
                 welcomed = true;
             }
             ServerMessage::Error { message } => {
@@ -130,7 +160,7 @@ pub fn run(args: Args) -> Result<(), Error> {
     }
 }
 
-fn describe(welcome: &Welcome, wanted: Option<SpanEvents>) -> Result<(), Error> {
+fn describe(welcome: &Welcome, filter: &Filter, wanted: Option<SpanEvents>) -> Result<(), Error> {
     if welcome.version != PROTOCOL_VERSION {
         return Err(Error::Message(format!(
             "service speaks protocol version {}, not {PROTOCOL_VERSION}",
@@ -147,6 +177,16 @@ fn describe(welcome: &Welcome, wanted: Option<SpanEvents>) -> Result<(), Error> 
         welcome.pid,
         escape(&capture)
     );
+    if let Some(capture) = &welcome.capture_filter
+        && let Ok(parsed) = capture.parse()
+        && let Some(directive) = filter.exceeding(&parsed)
+    {
+        eprintln!(
+            "logrolling: warning: the filter asks for {}, but the service only captures {}",
+            escape(&format!("{directive:?}")),
+            escape(&format!("{capture:?}"))
+        );
+    }
     if let (Some(wanted), Some(captured)) = (wanted, welcome.span_events)
         && !captured.contains(wanted)
     {

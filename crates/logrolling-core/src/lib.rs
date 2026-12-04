@@ -1,6 +1,7 @@
 //! Types shared between Logrolling services, sidecars and clients.
 
 pub mod buffer;
+pub mod filter;
 pub mod paths;
 pub mod protocol;
 pub mod record;

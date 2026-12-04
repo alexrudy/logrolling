@@ -39,7 +39,10 @@ impl Fixture {
 
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_logrolling"));
-        command.args(args).env("LOGROLLING_DIR", self.dir.path());
+        command
+            .args(args)
+            .env("LOGROLLING_DIR", self.dir.path())
+            .env_remove("RUST_LOG");
         command
     }
 
@@ -127,6 +130,44 @@ fn options_reach_the_service() {
 
     let color = fixture.run(&["attach", "--no-follow", "--color", "always"]);
     assert!(text(&color.stdout).contains('\x1b'));
+}
+
+#[test]
+fn filters_by_argument_or_rust_log() {
+    let fixture = Fixture::new();
+    let (dispatch, _guard) = fixture.service("app", 1);
+    dispatcher::with_default(&dispatch, || {
+        tracing::debug!("detail");
+        tracing::warn!("problem");
+    });
+    let attach = |args: &[&str], rust_log: Option<&str>| {
+        let mut command = fixture.command(&["attach", "--no-follow"]);
+        command.args(args);
+        if let Some(value) = rust_log {
+            command.env("RUST_LOG", value);
+        }
+        command.output().unwrap()
+    };
+    let shows = |output: &Output| {
+        let stdout = text(&output.stdout);
+        (stdout.contains("detail"), stdout.contains("problem"))
+    };
+
+    assert_eq!(shows(&attach(&[], None)), (true, true));
+    assert_eq!(shows(&attach(&["-f", "warn"], None)), (false, true));
+
+    let env = attach(&[], Some("warn"));
+    assert_eq!(shows(&env), (false, true));
+    assert!(text(&env.stderr).contains("RUST_LOG=warn"));
+    assert_eq!(shows(&attach(&["-f", "debug"], Some("off"))), (true, true));
+
+    let more = attach(&["--filter", "trace"], None);
+    assert!(text(&more.stderr).contains("only captures"));
+    assert!(!text(&attach(&["-f", "debug"], None).stderr).contains("only captures"));
+
+    let bad = attach(&["-f", "app=loud"], None);
+    assert!(!bad.status.success());
+    assert!(text(&bad.stderr).contains("unknown level"));
 }
 
 #[test]

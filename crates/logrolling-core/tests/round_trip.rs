@@ -32,6 +32,7 @@ fn record(kind: RecordKind, fields: Fields) -> Record {
             target: "app".into(),
             level: Level::Debug,
             fields: [("id", FieldValue::U64(3))].into_iter().collect(),
+            unrecorded: vec!["status".into()],
         })],
     }
 }

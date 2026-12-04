@@ -157,12 +157,20 @@ where
         let mut fields = Fields::new();
         attrs.record(&mut Visitor(&mut fields));
         let metadata = attrs.metadata();
+        let unrecorded = metadata
+            .fields()
+            .iter()
+            .map(|field| plain_name(field.name()))
+            .filter(|name| fields.get(name).is_none())
+            .map(str::to_owned)
+            .collect();
         let state = SpanState {
             data: Arc::new(SpanData {
                 name: metadata.name().to_owned(),
                 target: metadata.target().to_owned(),
                 level: level(metadata.level()),
                 fields,
+                unrecorded,
             }),
             timing: Timing::new(Instant::now()),
         };
@@ -181,6 +189,7 @@ where
             let data = Arc::make_mut(&mut state.data);
             for (name, value) in fields.iter() {
                 data.fields.insert(name, value.clone());
+                data.unrecorded.retain(|n| n != name);
             }
         }
     }
@@ -271,13 +280,15 @@ fn render(args: fmt::Arguments<'_>) -> String {
     text
 }
 
+fn plain_name(name: &str) -> &str {
+    name.strip_prefix("r#").unwrap_or(name)
+}
+
 struct Visitor<'a>(&'a mut Fields);
 
 impl Visitor<'_> {
     fn insert(&mut self, field: &Field, value: FieldValue) {
-        let name = field.name();
-        self.0
-            .insert(name.strip_prefix("r#").unwrap_or(name), value);
+        self.0.insert(plain_name(field.name()), value);
     }
 }
 

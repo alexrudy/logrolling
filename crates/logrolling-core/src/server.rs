@@ -17,6 +17,7 @@ use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout};
 
 use crate::buffer::RingBuffer;
+use crate::filter::{Filter, ParseFilterError};
 use crate::paths::{self, MAX_SOCKET_PATH_BYTES};
 use crate::protocol::{
     Hello, MAX_HELLO_BYTES, PROTOCOL_VERSION, ServerMessage, Welcome, decode, encode,
@@ -219,8 +220,8 @@ async fn serve(stream: UnixStream, shared: Arc<Shared>, signal: watch::Receiver<
     if !matches!(read, Ok(Ok(n)) if n > 0) {
         return;
     }
-    let hello = match check_hello(&line) {
-        Ok(hello) => hello,
+    let (hello, filter) = match check_hello(&line) {
+        Ok(checked) => checked,
         Err(message) => {
             let _ = send(&mut writer, &error(message)).await;
             return;
@@ -232,11 +233,11 @@ async fn serve(stream: UnixStream, shared: Arc<Shared>, signal: watch::Receiver<
     tokio::select! {
         _ = reader.read(&mut byte) => {}
         // An error means the client stopped reading, which needs no handling.
-        _ = stream_records(&mut writer, &shared, hello, signal) => {}
+        _ = stream_records(&mut writer, &shared, hello, filter, signal) => {}
     }
 }
 
-fn check_hello(line: &[u8]) -> Result<Hello, String> {
+fn check_hello(line: &[u8]) -> Result<(Hello, Filter), String> {
     if line.last() != Some(&b'\n') {
         return Err("request is too long or incomplete".into());
     }
@@ -247,17 +248,20 @@ fn check_hello(line: &[u8]) -> Result<Hello, String> {
             hello.version
         ));
     }
-    // Refuse rather than silently show unfiltered records.
-    if hello.filter.as_deref().is_some_and(|f| !f.is_empty()) {
-        return Err("filtering is not supported yet".into());
-    }
-    Ok(hello)
+    let filter = hello
+        .filter
+        .as_deref()
+        .unwrap_or_default()
+        .parse()
+        .map_err(|e: ParseFilterError| e.to_string())?;
+    Ok((hello, filter))
 }
 
 async fn stream_records(
     writer: &mut OwnedWriteHalf,
     shared: &Shared,
     hello: Hello,
+    filter: Filter,
     signal: watch::Receiver<bool>,
 ) -> io::Result<()> {
     let Shared { config, buffer } = shared;
@@ -307,7 +311,7 @@ async fn stream_records(
             })?);
         }
         for record in batch.records {
-            if span_events.allows(record.kind) {
+            if span_events.allows(record.kind) && filter.allows(&record) {
                 output.extend(encode(&ServerMessage::Record(record))?);
             }
         }

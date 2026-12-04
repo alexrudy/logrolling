@@ -92,6 +92,9 @@ pub struct SpanData {
     pub level: Level,
     #[serde(default, skip_serializing_if = "Fields::is_empty")]
     pub fields: Fields,
+    /// Declared fields which have no value yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unrecorded: Vec<String>,
 }
 
 /// What a record describes.

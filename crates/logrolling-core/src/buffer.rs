@@ -259,7 +259,11 @@ fn estimated_size(record: &Record) -> usize {
     let spans: usize = record
         .spans
         .iter()
-        .map(|s| size_of::<SpanData>() + s.name.len() + s.target.len() + fields(&s.fields))
+        .map(|s| {
+            let unrecorded = s.unrecorded.iter().map(|n| size_of::<String>() + n.len());
+            let own = size_of::<SpanData>() + s.name.len() + s.target.len();
+            own + fields(&s.fields) + unrecorded.sum::<usize>()
+        })
         .sum();
     size_of::<Record>()
         + record.target.len()
