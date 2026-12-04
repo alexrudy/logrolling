@@ -1,7 +1,8 @@
 //! The wire protocol: one JSON message per line.
 //!
 //! A client sends [`Hello`]. The server answers with [`ServerMessage::Welcome`] or
-//! [`ServerMessage::Error`], then streams records.
+//! [`ServerMessage::Error`], then streams records. The client must keep its side of
+//! the connection open: the server treats end of input as a disconnect.
 //!
 //! The enums here are externally tagged on purpose: serde's other representations
 //! buffer their content, which does not support 128-bit field values.
@@ -60,7 +61,7 @@ pub enum ServerMessage {
         message: String,
     },
     Record(Arc<Record>),
-    /// The client was too slow and missed this many records.
+    /// The client was too slow and missed this many records, counted before filtering.
     Dropped {
         count: u64,
     },

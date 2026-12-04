@@ -153,10 +153,17 @@ The server limits the size of the client's request, and the number of clients.
 ### 2.7 Transport and discovery
 
 - Default: a Unix socket at `<runtime-dir>/<service>-<pid>.sock`.
-- `<runtime-dir>` is `$LOGROLLING_DIR`, else `$XDG_RUNTIME_DIR/logrolling`, else
-  `/tmp/logrolling-<uid>`. `$TMPDIR` is avoided because on macOS it can differ between
-  a launchd service and a shell.
-- The directory is mode `0700`, and its ownership is verified before use.
+- `<runtime-dir>` is `$LOGROLLING_DIR`, else `/var/lib/logrolling`, which is the same
+  for every user.
+- Ordinary users cannot create the default, so it is set up once with
+  `sudo install -d -m 1777 /var/lib/logrolling`. There is no fallback location: if the
+  directory cannot be used, `init` returns an error.
+- Services are often debugged from another account, so by default any local user can
+  attach: the socket is mode `0666` and a new directory `0755`. The mode is
+  configurable in code or by `LOGROLLING_SOCKET_MODE` to restrict it.
+- An existing directory is used as it is. Ownership and permissions are not enforced:
+  the machines are not shared, and an interposer could only read logs or be a nuisance.
+- Discovery looks in `<runtime-dir>`.
 - Socket paths are kept short (macOS limits them to about 104 bytes).
 - Stale sockets are removed when a connection is refused.
 - Unix sockets are the only transport. There is no TCP listener.
@@ -252,3 +259,4 @@ grace period lets attached clients drain).
 | Sidecar input | Runs the service as a child process |
 | Transport | Unix domain sockets only; no TCP |
 | Publishing | Private; not published to crates.io |
+| Socket access | Any local user by default; no ownership or permission checks |
