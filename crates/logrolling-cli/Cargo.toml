@@ -1,0 +1,13 @@
+[package]
+name = "logrolling-cli"
+description = "Attach to a service's logs"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "logrolling"
+path = "src/main.rs"

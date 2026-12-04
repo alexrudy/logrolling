@@ -1,0 +1,9 @@
+[package]
+name = "logrolling"
+description = "Serve a service's tracing data to Logrolling clients"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

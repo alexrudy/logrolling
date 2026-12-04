@@ -143,8 +143,9 @@ serialized.
 Newline-delimited JSON, with a version number in the handshake. It is easy to debug
 with `nc -U`, and can be swapped for a binary encoding later if profiling calls for it.
 
-1. Client → server: `Hello { version, filter, replay }`
-2. Server → client: `Welcome { version, service, pid, capture_filter, span_events }`, or `Error`
+1. Client → server: `Hello { version, filter, span_events, replay }`
+2. Server → client: `Welcome { version, service, pid, capture_filter,
+   span_events, window_truncated }`, or `Error`
 3. Server → client: a stream of `Record`, `Dropped` and `ReplayComplete`
 
 The server limits the size of the client's request, and the number of clients.
