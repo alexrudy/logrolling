@@ -58,18 +58,20 @@ events keep the values they had.
 
 #### Span lifecycle records
 
-Span new, enter, exit and close are captured as records alongside events. They take
-the level and target of their span, and the span itself is the last entry in `spans`.
+Span new, enter, exit and close can be captured as records alongside events. This is
+off by default. They take the level and target of their span, and the span itself is
+the last entry in `spans`.
 
 - `exit` carries the time spent in that entry.
 - `close` carries the span's total busy and idle time.
 - A span older than the window still reports correct totals, because timing state
   lives with the span and not in the ring buffer.
 
-Async spans are entered and exited on every poll, so these records can crowd out
-events under the byte cap. `LOGROLLING_SPAN_EVENTS` (and the equivalent in code)
-selects which are captured; the default is all four. The CLI shows only `close` by
-default.
+The service chooses which kinds are captured, in code or by `LOGROLLING_SPAN_EVENTS`
+(`none` by default, `all`, or a list such as `new,close`). As with the capture level,
+the CLI cannot show what was not captured. The server reports the setting on attach,
+and the CLI warns if `--span-events` asks for more. Async spans are entered and exited
+on every poll, so enabling `enter` and `exit` can crowd out events under the byte cap.
 
 ### 2.2 One ring buffer for both replay and follow
 
@@ -142,7 +144,7 @@ Newline-delimited JSON, with a version number in the handshake. It is easy to de
 with `nc -U`, and can be swapped for a binary encoding later if profiling calls for it.
 
 1. Client → server: `Hello { version, filter, replay }`
-2. Server → client: `Welcome { version, service, pid, capture_filter }`, or `Error`
+2. Server → client: `Welcome { version, service, pid, capture_filter, span_events }`, or `Error`
 3. Server → client: a stream of `Record`, `Dropped` and `ReplayComplete`
 
 The server limits the size of the client's request, and the number of clients.
@@ -167,13 +169,14 @@ and the name can be left out if only one service is running.
 logrolling list
 logrolling attach [SERVICE] [-f FILTER] [--format full|compact|pretty|json]
                   [--socket PATH] [--replay 10s] [--no-follow] [--reconnect]
-                  [--span-events none|close|all] [--color auto|always|never]
+                  [--span-events none|all|KINDS] [--color auto|always|never]
 logrolling sidecar --name NAME [--input auto|json|text] -- COMMAND [ARGS...]
 ```
 
 - Formats follow `tracing_subscriber::fmt`: `full` (default), `compact`, `pretty`,
   and `json` for piping into `jq`.
-- `--span-events` chooses which span lifecycle records are shown (default `close`).
+- `--span-events` narrows which span lifecycle records are shown. The default is
+  everything the service captures.
 - The filter falls back to `RUST_LOG`, then to everything captured.
 - `--reconnect` waits for the service to come back after a restart.
 - Control characters in log content are escaped before reaching the terminal.
@@ -244,7 +247,7 @@ grace period lets attached clients drain).
 | Question | Decision |
 | --- | --- |
 | Capture level | `debug` by default, configurable up to `trace` |
-| Span enter/exit/close | Captured as records, with timings |
+| Span new/enter/exit/close | Configurable, off by default; timings when captured |
 | Sidecar input | Runs the service as a child process |
 | Transport | Unix domain sockets only; no TCP |
 | Publishing | Private; not published to crates.io |
