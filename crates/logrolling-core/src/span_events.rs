@@ -1,7 +1,7 @@
 //! Selection of span lifecycle records.
 
 use std::fmt;
-use std::ops::BitOr;
+use std::ops::{BitOr, BitXor};
 use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -51,6 +51,15 @@ impl BitOr for SpanEvents {
 
     fn bitor(self, other: Self) -> Self {
         Self(self.0 | other.0)
+    }
+}
+
+/// The kinds in exactly one of the two sets, which toggles `other`.
+impl BitXor for SpanEvents {
+    type Output = Self;
+
+    fn bitxor(self, other: Self) -> Self {
+        Self(self.0 ^ other.0)
     }
 }
 

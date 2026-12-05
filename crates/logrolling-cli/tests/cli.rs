@@ -218,6 +218,13 @@ fn closed_pipe_exits_quietly() {
 }
 
 #[test]
+fn tui_refuses_to_run_without_a_terminal() {
+    let output = Fixture::new().run(&["tui"]);
+    assert!(!output.status.success());
+    assert!(text(&output.stderr).contains("needs a terminal"));
+}
+
+#[test]
 fn unknown_service_is_an_error() {
     let output = Fixture::new().run(&["attach", "nope"]);
     assert!(!output.status.success());

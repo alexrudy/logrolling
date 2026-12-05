@@ -14,6 +14,7 @@ logrolling = { path = "crates/logrolling" }
 log = "0.4"
 logrolling-core = { path = "crates/logrolling-core" }
 matchers = "0.2"
+ratatui = "0.30"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 tempfile = "3"
@@ -22,6 +23,7 @@ tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "
 tracing = "0.1"
 tracing-log = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-width = "0.2"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

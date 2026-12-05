@@ -181,7 +181,7 @@ logrolling list
 logrolling attach [SERVICE] [-f FILTER] [--format full|compact|pretty|json]
                   [--socket PATH] [--replay 10s] [--no-follow] [--reconnect]
                   [--span-events none|all|KINDS] [--color auto|always|never]
-logrolling tui [SERVICE] [-f FILTER] [--socket PATH] [--replay 10s]
+logrolling tui [SERVICE] [-f FILTER] [--format FORMAT] [--socket PATH] [--replay 10s]
 logrolling sidecar --name NAME [--input auto|json|text] -- COMMAND [ARGS...]
 ```
 

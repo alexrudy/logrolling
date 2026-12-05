@@ -53,7 +53,7 @@ enum Color {
 }
 
 /// The filter to use, from the arguments or else the environment.
-fn view_filter(argument: Option<String>) -> Result<(Option<String>, Filter), Error> {
+pub fn view_filter(argument: Option<String>) -> Result<(Option<String>, Filter), Error> {
     let (text, source) = match argument {
         Some(text) => (Some(text), "--filter"),
         None => (
@@ -75,18 +75,19 @@ fn view_filter(argument: Option<String>) -> Result<(Option<String>, Filter), Err
     Ok((text, filter))
 }
 
+/// The given socket, or else the one for the wanted service.
+pub fn socket(explicit: Option<PathBuf>, service: Option<&str>) -> Result<PathBuf, Error> {
+    if let Some(path) = explicit {
+        return Ok(path);
+    }
+    let services = discover::services(&paths::runtime_dir()).map_err(Error::Message)?;
+    let service = discover::select(&services, service).map_err(Error::Message)?;
+    Ok(service.path.clone())
+}
+
 pub fn run(args: Args) -> Result<(), Error> {
     let (filter_text, filter) = view_filter(args.filter)?;
-    let path = match &args.socket {
-        Some(path) => path.clone(),
-        None => {
-            let services = discover::services(&paths::runtime_dir()).map_err(Error::Message)?;
-            discover::select(&services, args.service.as_deref())
-                .map_err(Error::Message)?
-                .path
-                .clone()
-        }
-    };
+    let path = socket(args.socket, args.service.as_deref())?;
     let color = match args.color {
         Color::Always => true,
         Color::Never => false,

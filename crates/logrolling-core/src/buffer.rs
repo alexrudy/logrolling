@@ -235,7 +235,7 @@ impl RingBuffer {
 }
 
 /// Approximate memory held by a record. Shared spans are counted for every record.
-fn estimated_size(record: &Record) -> usize {
+pub fn estimated_size(record: &Record) -> usize {
     fn text(s: &Option<String>) -> usize {
         s.as_ref().map_or(0, String::len)
     }

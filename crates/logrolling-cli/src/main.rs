@@ -3,6 +3,7 @@
 mod attach;
 mod discover;
 mod format;
+mod tui;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -26,12 +27,15 @@ enum Command {
     List,
     /// Replay a service's recent logs, then follow them.
     Attach(attach::Args),
+    /// Watch a service interactively, changing the filter as you go.
+    Tui(tui::Args),
 }
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::List => list(),
         Command::Attach(args) => attach::run(args),
+        Command::Tui(args) => tui::run(args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
