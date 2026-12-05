@@ -37,15 +37,15 @@ sudo install -d -m 1777 /var/lib/logrolling
 
 If you set `LOGROLLING_DIR` instead, set it for both the service and the CLI.
 
-Install the CLI from a checkout:
+Install the CLI:
 
 ```sh
-cargo install --path crates/logrolling-cli
+cargo install --git https://github.com/alexrudy/logrolling logrolling-cli
 ```
 
 ## Adding it to a service
 
-The crates are not published, so depend on a checkout:
+The crates are not on crates.io, so depend on the repository:
 
 ```toml
 [dependencies]
@@ -164,3 +164,12 @@ cargo fmt --check
 | `logrolling` | The layer a service adds |
 | `logrolling-cli` | The `logrolling` binary |
 | `logrolling-core` | Records, wire protocol, filter, ring buffer, server |
+
+## License
+
+Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the
+[MIT license](LICENSE-MIT), at your option.
+
+Unless you state otherwise, any contribution you intentionally submit for inclusion
+in this work, as defined in the Apache-2.0 license, shall be dual licensed as above,
+without any additional terms or conditions.

@@ -295,5 +295,5 @@ grace period lets attached clients drain).
 | Sidecar input | Runs the service as a child process |
 | Transport | Unix domain sockets only; no TCP |
 | Interactive filtering | A TUI which filters on the client |
-| Publishing | Private; not published to crates.io |
+| Publishing | Public on GitHub; not published to crates.io |
 | Socket access | Any local user by default; no ownership or permission checks |

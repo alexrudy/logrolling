@@ -4,6 +4,7 @@ description = "Record types and wire protocol for Logrolling"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [lints]
 workspace = true
